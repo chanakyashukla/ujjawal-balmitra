@@ -421,6 +421,7 @@
             '<button class="btn btn-primary big" data-go="#/learn">सीखना शुरू करें</button>' +
             (p ? '<button class="btn btn-outline big" data-go="#/profiles">प्रोफ़ाइल बदलें</button>'
                : '<button class="btn btn-outline big" data-go="#/profiles">अपनी प्रोफ़ाइल बनाओ</button>') +
+            '<button class="btn btn-ghost big" data-go="#/admin">' + IC('lock') + ' लॉगिन</button>' +
           '</div>' +
         '</div>' +
         '<div class="hero-art">' +
@@ -431,6 +432,14 @@
         '</div>' +
       '</section>' +
       continueCard +
+      '<div class="card continue-card login-strip">' +
+        '<div class="continue-icon">' + IC('lock') + '</div>' +
+        '<div class="grow">' +
+          '<h3>व्यवस्थापक लॉगिन (Login)</h3>' +
+          '<p class="muted">बच्चों के रिकॉर्ड, गतिविधि रिपोर्ट और लैब डेटा देखने के लिए लॉगिन करें।</p>' +
+        '</div>' +
+        '<button class="btn btn-primary" data-go="#/admin">' + IC('lock') + ' लॉगिन करें</button>' +
+      '</div>' +
       '<div class="card-grid three">' +
         moduleCardHtml(C.modules[0], p) +
         moduleCardHtml(C.modules[1], p) +
@@ -1204,7 +1213,7 @@
           '<li>पूरा ऐप बिना इंटरनेट के चलता है।</li>' +
           '<li>Windows पर START-WINDOWS.bat दो बार दबाएँ।</li>' +
           '<li>Mac पर START-MAC.command दो बार दबाएँ।</li>' +
-          '<li>ऑफ़लाइन संस्करण का डेटा और वेबसाइट का डेटा अलग-अलग रहता है — ये आपस में अपने आप नहीं जुड़ते।</li>' +
+          '<li>ऑफ़लाइन संस्करण का डेटा और वेबसाइट का डेटा अलग-अलग रहता है — पर अब अपलोड से सिंक हो सकता है: "व्यवस्थापक → लैब डेटा" में बैकअप फ़ाइल अपलोड करें और "सिंक" चुनें।</li>' +
         '</ul></div>' +
 
         '<div class="card"><h3>' + IC('help') + ' सीखने का तरीका</h3>' +

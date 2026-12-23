@@ -758,6 +758,68 @@
     return null;
   }
 
+  /* अपलोड किए डेटा को इस डिवाइस की प्रोफ़ाइल में सिंक करना
+     (ऑफ़लाइन ↔ वेबसाइट डेटा अपलोड से सिंक हो सकता है) */
+  function syncProfilesIntoDevice(imported) {
+    var A = global.App;
+    var added = 0, updated = 0;
+    (imported || []).forEach(function (ip) {
+      if (!ip || !ip.name) return;
+      var local = null;
+      for (var i = 0; i < A.data.profiles.length; i++) {
+        var lp = A.data.profiles[i];
+        if ((ip.id && lp.id === ip.id) || lp.name === ip.name) { local = lp; break; }
+      }
+      if (local) {
+        local.progress = local.progress || {};
+        Object.keys(ip.progress || {}).forEach(function (mid) {
+          if (!local.progress[mid]) {
+            local.progress[mid] = { steps: {}, activities: {}, completed: false, completedAt: null };
+          }
+          var lp2 = local.progress[mid];
+          var rp = ip.progress[mid] || {};
+          Object.keys(rp.steps || {}).forEach(function (k) { if (rp.steps[k]) lp2.steps[k] = true; });
+          Object.keys(rp.activities || {}).forEach(function (k) {
+            var ts = rp.activities[k];
+            if (typeof ts !== 'number') ts = ip.updatedAt || Date.now();
+            var cur = lp2.activities[k];
+            if (!cur || (typeof cur === 'number' && ts > cur)) lp2.activities[k] = ts;
+          });
+          if (rp.completed) {
+            lp2.completed = true;
+            lp2.completedAt = lp2.completedAt || rp.completedAt || Date.now();
+            var total = 0;
+            C.modules.forEach(function (m) { if (m.id === mid) total = m.steps.length; });
+            for (var s = 0; s < total; s++) lp2.steps[s] = true;
+          }
+        });
+        local.milestones = local.milestones || {};
+        Object.keys(ip.milestones || {}).forEach(function (k) {
+          var t = ip.milestones[k];
+          if (typeof t !== 'number') t = Date.now();
+          if (!local.milestones[k] || t < local.milestones[k]) local.milestones[k] = t;
+        });
+        if (!local.className && ip.className) local.className = ip.className;
+        if (!local.school && ip.school) local.school = ip.school;
+        if (!local.dob && ip.dob) local.dob = ip.dob;
+        if (!local.dream && ip.dream) local.dream = ip.dream;
+        if (!local.photo && ip.photo) local.photo = ip.photo;
+        if (!local.consent && ip.consent) local.consent = ip.consent;
+        local.updatedAt = Date.now();
+        updated++;
+      } else {
+        var copy = JSON.parse(JSON.stringify(ip));
+        if (!copy.id) copy.id = 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+        copy.updatedAt = Date.now();
+        A.data.profiles.push(copy);
+        added++;
+      }
+    });
+    return A.saveProfiles().then(function () {
+      return { added: added, updated: updated };
+    });
+  }
+
   function renderLabPreview() {
     var A = global.App;
     var box = el('lbPreview');
@@ -783,6 +845,16 @@
             return '<option value="' + esc(l.id) + '">' + esc(l.name) + ' — पुराना डेटा बदलें</option>';
           }).join('') +
         '</select>' +
+        '<label class="field-label">डेटा कैसे संभालें? (Sync Options)</label>' +
+        '<label class="check-row mandatory"><input type="radio" name="lbMode" value="both" checked>' +
+          '<span><strong>सिंक + रिपोर्ट दोनों (सुझाया गया)</strong><br>' +
+          '<span class="muted small">डेटा इस डिवाइस की प्रोफ़ाइल में जुड़/अपडेट होगा और लैब रिपोर्ट भी बनेगी।</span></span></label>' +
+        '<label class="check-row"><input type="radio" name="lbMode" value="sync">' +
+          '<span><strong>केवल सिंक करें</strong><br>' +
+          '<span class="muted small">ऑफ़लाइन/वेबसाइट का डेटा इस डिवाइस की प्रोफ़ाइल में सिंक होगा।</span></span></label>' +
+        '<label class="check-row"><input type="radio" name="lbMode" value="report">' +
+          '<span><strong>केवल रिपोर्ट के लिए सहेजें</strong><br>' +
+          '<span class="muted small">प्रोफ़ाइल में कुछ नहीं जुड़ेगा — केवल लैब रिपोर्ट बनेगी।</span></span></label>' +
         '<label class="check-row"><input type="checkbox" id="lbPhotos">' +
           '<span>फ़ोटो भी आयात करें <span class="muted small">(जगह अधिक लगती है — रिपोर्ट के लिए आवश्यक नहीं)</span></span></label>' +
         '<div class="row-actions tight">' +
@@ -800,23 +872,40 @@
       if (name.length < 2) return A.toast('कृपया लैब का नाम लिखें।', 'err');
       var target = el('lbTarget').value;
       var withPhotos = el('lbPhotos').checked;
+      var modeSel = document.querySelector('input[name="lbMode"]:checked');
+      var mode = modeSel ? modeSel.value : 'both';
 
       var profiles = JSON.parse(JSON.stringify(p.profiles));
       if (!withPhotos) {
         profiles.forEach(function (pr) { delete pr.photo; });
       }
-      var rec = {
-        id: target === 'new' ? ('lab' + Date.now().toString(36)) : target,
-        name: name,
-        importedAt: Date.now(),
-        sourceFile: p.fileName,
-        profiles: profiles
-      };
-      A.data.labs = (A.data.labs || []).filter(function (l) { return l.id !== rec.id; });
-      A.data.labs.push(rec);
-      pendingImport = null;
-      A.saveLabs().then(function () {
-        A.toast('लैब डेटा आयात हो गया: ' + name);
+
+      var jobs = [];
+      var syncResult = null;
+
+      if (mode === 'sync' || mode === 'both') {
+        jobs.push(syncProfilesIntoDevice(profiles).then(function (r) { syncResult = r; }));
+      }
+      if (mode === 'report' || mode === 'both') {
+        var rec = {
+          id: target === 'new' ? ('lab' + Date.now().toString(36)) : target,
+          name: name,
+          importedAt: Date.now(),
+          sourceFile: p.fileName,
+          profiles: profiles
+        };
+        A.data.labs = (A.data.labs || []).filter(function (l) { return l.id !== rec.id; });
+        A.data.labs.push(rec);
+        jobs.push(A.saveLabs());
+      }
+
+      Promise.all(jobs).then(function () {
+        pendingImport = null;
+        if (syncResult) {
+          A.toast('सिंक हो गया: ' + syncResult.added + ' नए जोड़े, ' + syncResult.updated + ' अपडेट किए।');
+        } else {
+          A.toast('लैब डेटा आयात हो गया: ' + name);
+        }
         renderLabsBody();
       });
     };
