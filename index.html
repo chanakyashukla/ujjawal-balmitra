@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ujjawal बालमित्र – हर बच्चे का डिजिटल दोस्त</title>
+  <meta name="description" content="Ujjawal बालमित्र – Ujwal Computer Lab के लिए बच्चों का डिजिटल लर्निंग ऐप: कंप्यूटर बेसिक्स, ज़िम्मेदार मोबाइल उपयोग और डिजिटल सुरक्षा।">
+  <meta name="theme-color" content="#FF8A3D">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand" id="brandHome" title="होम पर जाएँ">
+        <div class="brand-logo">
+          <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="32" cy="32" r="30" fill="#FFD24C"/>
+            <circle cx="32" cy="26" r="13" fill="#FFCFA8"/>
+            <path d="M19 24c0-9 6-13 13-13s13 4 13 13c-3-4-7-5-13-5s-10 1-13 5z" fill="#2D3748"/>
+            <circle cx="27" cy="26" r="2.6" fill="#2D3748"/>
+            <circle cx="37" cy="26" r="2.6" fill="#2D3748"/>
+            <path d="M28 32c2 2 6 2 8 0" stroke="#2D3748" stroke-width="2" fill="none" stroke-linecap="round"/>
+            <path d="M14 58c0-9 8-15 18-15s18 6 18 15z" fill="#FF8A3D"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Ujjawal बालमित्र</h1>
+          <p>हर बच्चे का डिजिटल दोस्त।</p>
+        </div>
+      </div>
+      <nav class="topnav" aria-label="मुख्य मेन्यू">
+        <button class="nav-btn" data-nav="home"><span class="nav-ico">🏠</span> होम</button>
+        <button class="nav-btn" data-nav="learn"><span class="nav-ico">📚</span> सीखें</button>
+        <button class="nav-btn" data-nav="help"><span class="nav-ico">ℹ️</span> मदद</button>
+        <button class="nav-btn admin" data-nav="admin"><span class="nav-ico">🔑</span> व्यवस्थापक</button>
+      </nav>
+    </header>
+
+    <main id="view" class="view"></main>
+
+    <footer class="footer">
+      <span>Ujwal Computer Lab</span>
+      <span class="dot">•</span>
+      <span>Ujjawal बालमित्र</span>
+      <span class="dot">•</span>
+      <span id="storageMode">स्टोरेज</span>
+      <span class="dot">•</span>
+      <span>बच्चों की जानकारी इसी कंप्यूटर पर सुरक्षित रहती है</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modalCard"></div>
+  </div>
+
+  <script src="js/sha256.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/content.js"></script>
+  <script src="js/activities.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

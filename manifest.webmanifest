@@ -1,0 +1,19 @@
+{
+  "name": "Ujjawal बालमित्र",
+  "short_name": "बालमित्र",
+  "description": "हर बच्चे का डिजिटल दोस्त – कंप्यूटर बेसिक्स, ज़िम्मेदार मोबाइल उपयोग और डिजिटल सुरक्षा।",
+  "lang": "hi",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF8EE",
+  "theme_color": "#FF8A3D",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
