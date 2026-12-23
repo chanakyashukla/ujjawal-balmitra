@@ -1138,6 +1138,8 @@
       '<div class="page-head"><h2>मदद, गोपनीयता और जानकारी</h2>' +
       '<p class="muted">Ujjawal बालमित्र — Ujjawal Computer Lab के लिए।</p></div>' +
 
+      '<div class="card about-logo"><img src="assets/logo.svg" alt="Ujjawal — Giving wings to Balmitra dreams"></div>' +
+
       '<div class="help-grid">' +
         '<div class="card"><h3>' + IC('shield') + ' गोपनीयता</h3>' +
         '<ul class="point-list">' +

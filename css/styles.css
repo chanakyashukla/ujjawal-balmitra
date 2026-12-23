@@ -75,10 +75,18 @@ body {
 .brand-logo {
   width: 58px;
   height: 58px;
-  border-radius: 50%;
+  border-radius: 14px;
   overflow: hidden;
   box-shadow: var(--shadow-soft);
-  background: var(--yellow);
+  background: #0B1660;
+  flex: none;
+}
+
+.brand-logo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 
 .brand-text h1 {
@@ -1208,6 +1216,21 @@ table.records tr:hover td { background: #FFF9EF; }
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 16px;
+}
+
+.about-logo {
+  display: flex;
+  justify-content: center;
+  padding: 18px;
+  background: #0B1660;
+}
+
+.about-logo img {
+  width: 100%;
+  max-width: 330px;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
 .help-grid .card { margin-bottom: 0; }

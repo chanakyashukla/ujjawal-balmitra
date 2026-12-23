@@ -1,9 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <circle cx="32" cy="32" r="30" fill="#FFD24C"/>
-  <circle cx="32" cy="26" r="13" fill="#FFCFA8"/>
-  <path d="M19 24c0-9 6-13 13-13s13 4 13 13c-3-4-7-5-13-5s-10 1-13 5z" fill="#2D3748"/>
-  <circle cx="27" cy="26" r="2.6" fill="#2D3748"/>
-  <circle cx="37" cy="26" r="2.6" fill="#2D3748"/>
-  <path d="M28 32c2 2 6 2 8 0" stroke="#2D3748" stroke-width="2" fill="none" stroke-linecap="round"/>
-  <path d="M14 58c0-9 8-15 18-15s18 6 18 15z" fill="#FF8A3D"/>
+<svg viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ujjawal">
+  <defs>
+    <radialGradient id="mkBg" cx="44%" cy="36%" r="78%">
+      <stop offset="0%" stop-color="#2B49CE"/>
+      <stop offset="55%" stop-color="#122483"/>
+      <stop offset="100%" stop-color="#070F4A"/>
+    </radialGradient>
+    <linearGradient id="mkFig" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#C6D4FF"/>
+    </linearGradient>
+    <linearGradient id="mkSwoosh" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.25"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="600" height="600" fill="url(#mkBg)"/>
+
+  <g transform="translate(0, -20) scale(1.08) translate(-11, -30)">
+    <g fill="url(#mkFig)">
+      <path d="M312 118 C 348 106 368 112 382 130" stroke="url(#mkFig)" stroke-width="15" fill="none" stroke-linecap="round"/>
+      <circle cx="296" cy="142" r="27"/>
+      <path d="M283 167 C 293 158 310 158 320 169 L 353 268 C 320 290 274 290 250 267 Z"/>
+    </g>
+    <g stroke="url(#mkFig)" stroke-width="21" stroke-linecap="round" fill="none">
+      <path d="M287 178 Q 258 150 231 106"/>
+      <path d="M317 178 Q 349 147 378 112"/>
+      <path d="M322 273 C 351 301 373 331 401 353"/>
+      <path d="M281 273 C 259 311 227 318 211 291"/>
+    </g>
+    <path d="M148 331 C 242 391 402 373 488 284" stroke="url(#mkSwoosh)" stroke-width="10"
+          fill="none" stroke-linecap="round"/>
+  </g>
 </svg>
