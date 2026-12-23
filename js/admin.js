@@ -133,6 +133,7 @@
     switch (name) {
       case 'login': return renderLogin();
       case 'dashboard': return renderDashboard();
+      case 'master': return renderMaster();
       case 'children': return renderChildren();
       case 'child': return renderChild(arg);
       case 'settings': return renderSettings();
@@ -152,6 +153,7 @@
       '</div>' +
       '<div class="admin-tabs">' +
         '<button class="tab" data-go="#/admin/dashboard">डैशबोर्ड</button>' +
+        '<button class="tab master" data-go="#/admin/master">मास्टर डैशबोर्ड — सभी गतिविधियाँ</button>' +
         '<button class="tab" data-go="#/admin/children">बच्चों के रिकॉर्ड</button>' +
         '<button class="tab" data-go="#/admin/settings">सेटिंग्स और बैकअप</button>' +
       '</div>' +
@@ -282,6 +284,242 @@
 
     el('csvBtn').onclick = exportCsv;
     el('backupBtn').onclick = backup;
+  }
+
+  /* ================= मास्टर डैशबोर्ड — सभी गतिविधियाँ ================= */
+  function allActivities() {
+    var list = [];
+    C.modules.forEach(function (mod) {
+      mod.steps.forEach(function (step) {
+        if ((step.type === 'activity' || step.type === 'practical') && step.activity) {
+          list.push({
+            id: step.activity.id,
+            title: step.activity.title,
+            moduleId: mod.id,
+            moduleTitle: mod.title,
+            color: mod.color
+          });
+        }
+      });
+    });
+    return list;
+  }
+
+  function activityLog() {
+    var A = global.App;
+    var events = [];
+    A.data.profiles.forEach(function (p) {
+      if (!p.progress) return;
+      Object.keys(p.progress).forEach(function (mid) {
+        var pr = p.progress[mid];
+        if (!pr || !pr.activities) return;
+        Object.keys(pr.activities).forEach(function (aid) {
+          var ts = pr.activities[aid];
+          if (typeof ts !== 'number') return;
+          events.push({ name: p.name, profileId: p.id, moduleId: mid, activityId: aid, ts: ts });
+        });
+      });
+    });
+    events.sort(function (a, b) { return b.ts - a.ts; });
+    return events;
+  }
+
+  function renderMaster() {
+    var A = global.App;
+
+    /* गेट 1: मास्टर पासवर्ड अभी बना नहीं */
+    if (!A.hasMaster()) {
+      adminShell('मास्टर व्यवस्थापक — पहली बार सेटअप',
+        '<div class="card login-card">' +
+          '<div class="admin-badge big">' + IC('medal') + '</div>' +
+          '<h2>मास्टर व्यवस्थापक बनाएँ</h2>' +
+          '<p class="muted">मास्टर डैशबोर्ड में <strong>सभी बच्चों की सारी गतिविधियाँ</strong> ' +
+            'एक जगह दिखती हैं — गतिविधि-वार सारांश, पूरा मैट्रिक्स और समय-रेखा। ' +
+            'इसके लिए अलग मास्टर पासवर्ड बनाएँ।</p>' +
+          '<label class="field-label">मास्टर पासवर्ड (कम से कम 6 अक्षर)</label>' +
+          '<input class="field" type="password" id="msPw1" placeholder="नया मास्टर पासवर्ड">' +
+          '<label class="field-label">मास्टर पासवर्ड दोबारा</label>' +
+          '<input class="field" type="password" id="msPw2">' +
+          '<button class="btn btn-primary big" id="msCreate">मास्टर डैशबोर्ड बनाएँ</button>' +
+          '<p class="note">यह पासवर्ड सादे रूप में कहीं नहीं रहता (सुरक्षित hash में)। ' +
+            'भूल जाने पर सेटिंग्स से दोबारा बनाया जा सकता है।</p>' +
+        '</div>');
+      el('msCreate').onclick = function () {
+        var a = el('msPw1').value, b = el('msPw2').value;
+        if (a.length < 6) return A.toast('मास्टर पासवर्ड कम से कम 6 अक्षर का रखें।', 'err');
+        if (a !== b) return A.toast('पासवर्ड मेल नहीं खाते।', 'err');
+        var salt = global.UjHash.makeSalt();
+        var s = A.data.settings;
+        s.masterSalt = salt;
+        s.masterHash = global.UjHash.hashPassword(a, salt);
+        A.saveSettings().then(function () {
+          A.state.masterLoggedIn = true;
+          A.toast('मास्टर डैशबोर्ड तैयार है!');
+          renderMaster();
+        });
+      };
+      return;
+    }
+
+    /* गेट 2: मास्टर लॉगिन */
+    if (!A.state.masterLoggedIn) {
+      adminShell('मास्टर डैशबोर्ड — लॉगिन',
+        '<div class="card login-card">' +
+          '<div class="admin-badge big">' + IC('medal') + '</div>' +
+          '<h2>मास्टर व्यवस्थापक लॉगिन</h2>' +
+          '<p class="muted">सभी गतिविधियाँ देखने के लिए मास्टर पासवर्ड डालें।</p>' +
+          '<label class="field-label">मास्टर पासवर्ड</label>' +
+          '<input class="field" type="password" id="msLogin" placeholder="मास्टर पासवर्ड">' +
+          '<button class="btn btn-primary big" id="msLoginBtn">देखें</button>' +
+        '</div>');
+      var doLogin = function () {
+        if (A.verifyMaster(el('msLogin').value)) {
+          A.state.masterLoggedIn = true;
+          A.toast('मास्टर डैशबोर्ड खुल गया।');
+          renderMaster();
+        } else {
+          A.toast('मास्टर पासवर्ड गलत है।', 'err');
+        }
+      };
+      el('msLoginBtn').onclick = doLogin;
+      el('msLogin').onkeydown = function (e) { if (e.key === 'Enter') doLogin(); };
+      el('msLogin').focus();
+      return;
+    }
+
+    /* डैशबोर्ड */
+    var acts = allActivities();
+    var profiles = A.data.profiles;
+    var events = activityLog();
+
+    var totalSlots = acts.length * profiles.length;
+    var doneSlots = events.length;
+    var todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    var todayCount = events.filter(function (e) { return e.ts >= todayStart.getTime(); }).length;
+
+    /* गतिविधि-वार सारांश */
+    var actRows = acts.map(function (act) {
+      var doneBy = 0, lastTs = 0;
+      profiles.forEach(function (p) {
+        var pr = p.progress && p.progress[act.moduleId];
+        if (pr && pr.activities && pr.activities[act.id]) {
+          doneBy++;
+          var ts = pr.activities[act.id];
+          if (typeof ts === 'number' && ts > lastTs) lastTs = ts;
+        }
+      });
+      var pending = profiles.length - doneBy;
+      return '<tr>' +
+        '<td><span class="mini-icon" style="background:' + act.color + '22;border-radius:8px;padding:4px;display:inline-block;width:30px;height:30px">' +
+          IC(C.moduleById(act.moduleId).icon) + '</span></td>' +
+        '<td><strong>' + esc(act.title) + '</strong><br><span class="small muted">' + esc(act.moduleTitle) + '</span></td>' +
+        '<td><span class="chip on">' + doneBy + ' पूरी</span></td>' +
+        '<td><span class="chip ' + (pending > 0 ? 'off' : 'on') + '">' + pending + ' बाकी</span></td>' +
+        '<td>' + (lastTs ? esc(A.formatDate(lastTs)) : '—') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    /* मैट्रिक्स: बच्चे × गतिविधियाँ */
+    var matrixHead = '<tr><th class="sticky">बच्चे का नाम</th>' + acts.map(function (a) {
+      return '<th class="matrix-col" title="' + esc(a.title) + '">' + esc(a.title.replace(/ .*/, '')) + '<br><span class="tiny">' + esc(a.moduleTitle.split(' ')[0]) + '</span></th>';
+    }).join('') + '<th>कुल</th></tr>';
+
+    var matrixRows = profiles.map(function (p) {
+      var cells = acts.map(function (act) {
+        var pr = p.progress && p.progress[act.moduleId];
+        var ts = pr && pr.activities && pr.activities[act.id];
+        return '<td class="matrix-cell">' + (ts ? '<span class="tick-ok" title="' + (typeof ts === 'number' ? esc(A.formatDate(ts)) : 'पूरा') + '">' + IC('check') + '</span>' : '<span class="tick-no">—</span>') + '</td>';
+      }).join('');
+      var myDone = acts.filter(function (act) {
+        var pr = p.progress && p.progress[act.moduleId];
+        return pr && pr.activities && pr.activities[act.id];
+      }).length;
+      return '<tr><td class="sticky"><strong>' + esc(p.name) + '</strong><br><span class="tiny muted">' + esc(A.classLabel(p.className) || 'कक्षा दर्ज नहीं') + '</span></td>' +
+        cells + '<td><strong>' + myDone + '/' + acts.length + '</strong></td></tr>';
+    }).join('');
+
+    /* गतिविधि लॉग */
+    var logRows = events.slice(0, 30).map(function (e) {
+      var act = acts.filter(function (a) { return a.id === e.activityId; })[0];
+      var mod = C.moduleById(e.moduleId);
+      return '<tr>' +
+        '<td>' + esc(A.formatDate(e.ts)) + '</td>' +
+        '<td><strong>' + esc(e.name) + '</strong></td>' +
+        '<td>' + esc(act ? act.title : e.activityId) + '</td>' +
+        '<td><span class="tiny" style="color:' + (mod ? mod.color : '#666') + '">' + esc(mod ? mod.title : e.moduleId) + '</span></td>' +
+      '</tr>';
+    }).join('');
+
+    adminShell('मास्टर डैशबोर्ड — सभी गतिविधियाँ (Master Dashboard)',
+      '<div class="stat-grid">' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('people') + '</div>' +
+          '<div class="stat-num">' + profiles.length + '</div><div class="stat-label">कुल बच्चे</div></div>' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('hand') + '</div>' +
+          '<div class="stat-num">' + acts.length + '</div><div class="stat-label">कुल गतिविधियाँ (सभी अध्याय)</div></div>' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('check') + '</div>' +
+          '<div class="stat-num">' + doneSlots + '</div><div class="stat-label">पूरी हुई गतिविधियाँ (कुल)</div></div>' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('clock') + '</div>' +
+          '<div class="stat-num">' + Math.max(0, totalSlots - doneSlots) + '</div><div class="stat-label">बाकी गतिविधियाँ</div></div>' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('medal') + '</div>' +
+          '<div class="stat-num">' + todayCount + '</div><div class="stat-label">आज पूरी हुईं</div></div>' +
+      '</div>' +
+
+      '<h3 class="section-title">गतिविधि-वार सारांश (Activity-wise Summary)</h3>' +
+      '<div class="card table-card">' +
+        '<table class="records"><thead><tr>' +
+          '<th></th><th>गतिविधि</th><th>पूरी</th><th>बाकी</th><th>अंतिम बार</th>' +
+        '</tr></thead><tbody>' + actRows + '</tbody></table>' +
+      '</div>' +
+
+      '<h3 class="section-title">गतिविधि मैट्रिक्स — किसने क्या किया (Who did what)</h3>' +
+      '<div class="card table-card matrix-wrap">' +
+        (profiles.length
+          ? '<table class="records matrix"><thead>' + matrixHead + '</thead><tbody>' + matrixRows + '</tbody></table>'
+          : '<p class="muted">अभी कोई बच्चा पंजीकृत नहीं है।</p>') +
+      '</div>' +
+
+      '<h3 class="section-title">गतिविधि लॉग (Activity Log — नवीनतम 30)</h3>' +
+      '<div class="card table-card">' +
+        (logRows
+          ? '<table class="records"><thead><tr><th>दिनांक</th><th>बच्चा</th><th>गतिविधि</th><th>अध्याय</th></tr></thead><tbody>' + logRows + '</tbody></table>'
+          : '<p class="muted">अभी कोई गतिविधि दर्ज नहीं हुई।</p>') +
+      '</div>' +
+
+      '<div class="row-actions">' +
+        '<button class="btn btn-primary big" id="msCsv">' + IC('download') + ' गतिविधि रिपोर्ट (CSV)</button>' +
+        '<button class="btn btn-ghost" id="msLock">मास्टर डैशबोर्ड बंद करें</button>' +
+      '</div>');
+
+    el('msCsv').onclick = function () { exportActivityCsv(acts); };
+    el('msLock').onclick = function () {
+      A.state.masterLoggedIn = false;
+      A.toast('मास्टर डैशबोर्ड बंद कर दिया गया।');
+      renderMaster();
+    };
+  }
+
+  function exportActivityCsv(acts) {
+    var A = global.App;
+    var rows = [];
+    var head = ['बच्चे का नाम', 'कक्षा', 'स्कूल'];
+    acts.forEach(function (a) { head.push(a.title + ' (' + a.moduleTitle + ')'); });
+    head.push('कुल पूरी');
+    rows.push(head.map(csvCell).join(','));
+    A.data.profiles.forEach(function (p) {
+      var row = [p.name, A.classLabel(p.className) || '-', p.school || '-'];
+      var done = 0;
+      acts.forEach(function (a) {
+        var pr = p.progress && p.progress[a.moduleId];
+        var ts = pr && pr.activities && pr.activities[a.id];
+        if (ts) done++;
+        row.push(typeof ts === 'number' ? A.formatDate(ts) : (ts ? 'पूरा' : 'बाकी'));
+      });
+      row.push(done + '/' + acts.length);
+      rows.push(row.map(csvCell).join(','));
+    });
+    var csv = '\ufeff' + rows.join('\r\n');
+    A.download('ujjawal-master-activity-report-' + Date.now() + '.csv', csv, 'text/csv;charset=utf-8');
+    A.toast('गतिविधि रिपोर्ट डाउनलोड हो गई।');
   }
 
   function renderChildren() {
@@ -631,6 +869,16 @@
       '</div>' +
 
       '<div class="card">' +
+        '<h3>मास्टर व्यवस्थापक पासवर्ड बदलें</h3>' +
+        '<p class="muted small">मास्टर डैशबोर्ड (सभी गतिविधियों की पूरी जानकारी) इसी पासवर्ड से खुलता है।</p>' +
+        '<label class="field-label">नया मास्टर पासवर्ड</label>' +
+        '<input class="field" type="password" id="msNew" placeholder="कम से कम 6 अक्षर">' +
+        '<label class="field-label">नया मास्टर पासवर्ड दोबारा</label>' +
+        '<input class="field" type="password" id="msNew2">' +
+        '<button class="btn btn-primary" id="msSave">मास्टर पासवर्ड बदलें</button>' +
+      '</div>' +
+
+      '<div class="card">' +
         '<h3>डेटा बैकअप और पुनर्स्थापना</h3>' +
         '<ul class="point-list">' +
           '<li>बैकअप में सभी बच्चों के रिकॉर्ड, फ़ोटो और प्रगति शामिल होती है।</li>' +
@@ -681,6 +929,20 @@
       global.App.saveSettings().then(function () {
         global.App.toast('PIN बदल दिया गया।');
         el('pinNew').value = ''; el('pinNew2').value = '';
+      });
+    };
+
+    el('msSave').onclick = function () {
+      var a = el('msNew').value, b = el('msNew2').value;
+      if (a.length < 6) return global.App.toast('मास्टर पासवर्ड कम से कम 6 अक्षर का रखें।', 'err');
+      if (a !== b) return global.App.toast('मास्टर पासवर्ड मेल नहीं खाते।', 'err');
+      var salt = global.UjHash.makeSalt();
+      s.masterSalt = salt;
+      s.masterHash = global.UjHash.hashPassword(a, salt);
+      global.App.state.masterLoggedIn = true;
+      global.App.saveSettings().then(function () {
+        global.App.toast('मास्टर पासवर्ड बदल दिया गया।');
+        el('msNew').value = ''; el('msNew2').value = '';
       });
     };
 

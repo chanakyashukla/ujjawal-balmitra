@@ -110,6 +110,19 @@
       if (typeof p.className === 'undefined') { p.className = ''; changed = true; }
       if (typeof p.school === 'undefined') { p.school = ''; changed = true; }
       if (typeof p.dob === 'undefined') { p.dob = ''; changed = true; }
+      /* गतिविधि रिकॉर्ड: पुराने true मान को समय-मुहर में बदलें (मास्टर डैशबोर्ड के लिए) */
+      if (p.progress) {
+        Object.keys(p.progress).forEach(function (mid) {
+          var acts = p.progress[mid] && p.progress[mid].activities;
+          if (!acts) return;
+          Object.keys(acts).forEach(function (aid) {
+            if (acts[aid] === true) {
+              acts[aid] = p.updatedAt || p.createdAt || Date.now();
+              changed = true;
+            }
+          });
+        });
+      }
     });
     return changed ? saveProfiles() : Promise.resolve();
   }
@@ -153,6 +166,16 @@
     if (!data.settings || !data.settings.pinHash) return false;
     var h = global.UjHash.hashPassword(pin, data.settings.pinSalt);
     return h === data.settings.pinHash;
+  }
+
+  function hasMaster() {
+    return !!(data.settings && data.settings.masterHash);
+  }
+
+  function verifyMaster(pw) {
+    if (!data.settings || !data.settings.masterHash) return false;
+    var h = global.UjHash.hashPassword(pw, data.settings.masterSalt);
+    return h === data.settings.masterHash;
   }
 
   function askPin(title, onOk) {
@@ -211,7 +234,7 @@
     var p = currentProfile();
     if (!p) return;
     var pr = ensureProgress(p, moduleId);
-    pr.activities[activityId] = true;
+    if (!pr.activities[activityId]) pr.activities[activityId] = Date.now();
     p.updatedAt = Date.now();
     saveProfiles();
     if (milestone) grantMilestone(milestone);
@@ -314,7 +337,11 @@
         '<input class="field" id="setPin" type="password" inputmode="numeric" placeholder="जैसे 1234">' +
         '<label class="field-label">PIN दोबारा</label>' +
         '<input class="field" id="setPin2" type="password" inputmode="numeric">' +
-        '<p class="note">फैसिलिटेटर PIN बच्चों की प्रोफ़ाइल बनाने/बदलने और प्रगति रीसेट करने के लिए लगता है। व्यवस्थापक पासवर्ड केवल व्यवस्थापक पैनल खोलता है।</p>' +
+        '<label class="field-label">मास्टर व्यवस्थापक पासवर्ड <span class="req">*</span></label>' +
+        '<input class="field" id="setMaster" type="password" placeholder="कम से कम 6 अक्षर">' +
+        '<label class="field-label">मास्टर पासवर्ड दोबारा</label>' +
+        '<input class="field" id="setMaster2" type="password">' +
+        '<p class="note">फैसिलिटेटर PIN बच्चों की प्रोफ़ाइल बनाने/बदलने और प्रगति रीसेट करने के लिए लगता है। व्यवस्थापक पासवर्ड व्यवस्थापक पैनल खोलता है। <strong>मास्टर व्यवस्थापक पासवर्ड</strong> से "मास्टर डैशबोर्ड" खुलता है जिसमें सभी बच्चों की सारी गतिविधियाँ एक जगह दिखती हैं।</p>' +
         '<button class="btn btn-primary big" id="setSave">सेटअप पूरा करें</button>' +
       '</div>';
 
@@ -324,13 +351,18 @@
       var pw2 = $('setPw2').value;
       var pin = $('setPin').value;
       var pin2 = $('setPin2').value;
+      var mpw = $('setMaster').value;
+      var mpw2 = $('setMaster2').value;
       if (pw.length < 6) return toast('पासवर्ड कम से कम 6 अक्षर का रखें।', 'err');
       if (pw !== pw2) return toast('पासवर्ड मेल नहीं खाते।', 'err');
       if (!/^\d{4,6}$/.test(pin)) return toast('PIN 4 से 6 अंकों का रखें।', 'err');
       if (pin !== pin2) return toast('PIN मेल नहीं खाते।', 'err');
+      if (mpw.length < 6) return toast('मास्टर व्यवस्थापक पासवर्ड कम से कम 6 अक्षर का रखें।', 'err');
+      if (mpw !== mpw2) return toast('मास्टर पासवर्ड मेल नहीं खाते।', 'err');
 
       var s1 = global.UjHash.makeSalt();
       var s2 = global.UjHash.makeSalt();
+      var s3 = global.UjHash.makeSalt();
       data.settings = {
         setupDone: true,
         labName: lab,
@@ -338,6 +370,8 @@
         adminHash: global.UjHash.hashPassword(pw, s1),
         pinSalt: s2,
         pinHash: global.UjHash.hashPassword(pin, s2),
+        masterSalt: s3,
+        masterHash: global.UjHash.hashPassword(mpw, s3),
         createdAt: Date.now()
       };
       saveSettings().then(function () {
@@ -1227,6 +1261,8 @@
     dreamOf: dreamOf,
     verifyPassword: verifyPassword,
     verifyPin: verifyPin,
+    verifyMaster: verifyMaster,
+    hasMaster: hasMaster,
     askPin: askPin,
     withFacilitator: withFacilitator,
     getProfile: getProfile,
