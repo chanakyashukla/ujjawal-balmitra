@@ -79,8 +79,39 @@
       return Store.get('profiles', []);
     }).then(function (p) {
       data.profiles = p || [];
+      return migrateData();
+    }).then(function () {
       return data;
     });
+  }
+
+  /* पुराने रिकॉर्ड को नए क्षेत्रों के साथ जोड़ना (पिछड़ी-संगत स्थानांतरण)
+     - कोई डेटा मिटाया या रीसेट नहीं किया जाता।
+     - पुरानी फ़ोटो पर ऑफ़लाइन सहमति-पत्र की सहमति मानी जाती है और
+       रिकॉर्ड "स्थानांतरित" चिह्नित होता है ताकि व्यवस्थापक उसे जाँच सके। */
+  function migrateData() {
+    var changed = false;
+    data.profiles.forEach(function (p) {
+      if (!p.consent) {
+        p.consent = {
+          termsAccepted: true,
+          termsVersion: 'pre-v1.0 (स्थानांतरित रिकॉर्ड)',
+          acceptedAt: p.createdAt || Date.now(),
+          migrated: true,
+          parentName: '',
+          relationship: '',
+          parentConsent: true,
+          photoConsent: !!p.photo,
+          photoConsentAt: p.photo ? (p.createdAt || Date.now()) : null,
+          photoConsentWithdrawnAt: null
+        };
+        changed = true;
+      }
+      if (typeof p.className === 'undefined') { p.className = ''; changed = true; }
+      if (typeof p.school === 'undefined') { p.school = ''; changed = true; }
+      if (typeof p.dob === 'undefined') { p.dob = ''; changed = true; }
+    });
+    return changed ? saveProfiles() : Promise.resolve();
   }
 
   function saveProfiles() {
@@ -270,11 +301,11 @@
   function renderSetup() {
     view().innerHTML =
       '<div class="card setup-card">' +
-        '<div class="setup-mascot">' + IC('ujwalWave') + '</div>' +
+        '<div class="setup-mascot">' + IC('mascotWave') + '</div>' +
         '<h2>पहली बार सेटअप</h2>' +
         '<p class="muted">नमस्ते! यह Ujjawal बालमित्र है। शुरू करने से पहले व्यवस्थापक (Administrator) की जानकारी बनाएँ।</p>' +
         '<label class="field-label">लैब का नाम</label>' +
-        '<input class="field" id="setLab" value="Ujwal Computer Lab">' +
+        '<input class="field" id="setLab" value="Ujjawal Computer Lab">' +
         '<label class="field-label">व्यवस्थापक पासवर्ड</label>' +
         '<input class="field" id="setPw" type="password" placeholder="कम से कम 6 अक्षर">' +
         '<label class="field-label">पासवर्ड दोबारा</label>' +
@@ -288,7 +319,7 @@
       '</div>';
 
     $('setSave').onclick = function () {
-      var lab = $('setLab').value.trim() || 'Ujwal Computer Lab';
+      var lab = $('setLab').value.trim() || 'Ujjawal Computer Lab';
       var pw = $('setPw').value;
       var pw2 = $('setPw2').value;
       var pin = $('setPin').value;
@@ -344,7 +375,7 @@
         '<div class="hero-text">' +
           '<h2>' + greeting + '</h2>' +
           '<p class="tagline">हर बच्चे का डिजिटल दोस्त।</p>' +
-          '<p class="muted">कंप्यूटर की जादुई दुनिया, ज़िम्मेदार मोबाइल उपयोग और डिजिटल सुरक्षा — तीनों आसान खेलों के साथ सीखो।</p>' +
+          '<p class="muted">कंप्यूटर की दुनिया, ज़िम्मेदार मोबाइल उपयोग और डिजिटल सुरक्षा — तीनों आसान खेलों के साथ सीखो।</p>' +
           '<div class="hero-actions">' +
             '<button class="btn btn-primary big" data-go="#/learn">सीखना शुरू करें</button>' +
             (p ? '<button class="btn btn-outline big" data-go="#/profiles">प्रोफ़ाइल बदलें</button>'
@@ -352,7 +383,7 @@
           '</div>' +
         '</div>' +
         '<div class="hero-art">' +
-          '<div class="mascot">' + IC('ujwal') + '</div>' +
+          '<div class="mascot">' + IC('mascot') + '</div>' +
           '<div class="float-chip chip1">' + IC('monitor') + '</div>' +
           '<div class="float-chip chip2">' + IC('phone') + '</div>' +
           '<div class="float-chip chip3">' + IC('shield') + '</div>' +
@@ -403,9 +434,12 @@
     var list = data.profiles.filter(function (p) { return p.active !== false; });
     var cards = list.map(function (p) {
       var dream = dreamOf(p.dream);
+      var age = ageOfProfile(p);
       return '<div class="profile-card" data-open="' + esc(p.id) + '">' +
         avatarHtml(p, 'big') +
         '<h3>' + esc(p.name) + '</h3>' +
+        '<p class="muted small">' + esc(classLabel(p.className) || 'कक्षा दर्ज नहीं') +
+          (age ? ' · उम्र: ' + esc(formatAge(age)) : '') + '</p>' +
         '<p class="muted small">' + (dream ? esc(dream.label) + ' बनना चाहते/चाहती हैं' : 'सपना अभी चुनना बाकी है') + '</p>' +
         '<button class="btn btn-primary">इस प्रोफ़ाइल से सीखें</button>' +
       '</div>';
@@ -418,7 +452,7 @@
       '</div>' +
       '<div class="profile-grid">' + cards +
         '<div class="profile-card add" id="addProfile">' +
-          '<div class="add-circle">' + IC('ujwalWave') + '</div>' +
+          '<div class="add-circle">' + IC('mascotWave') + '</div>' +
           '<h3>नई प्रोफ़ाइल</h3>' +
           '<p class="muted small">शिक्षक की अनुमति से</p>' +
         '</div>' +
@@ -451,47 +485,212 @@
     return null;
   }
 
+  /* ============ नियम संस्करण और सहमति ============ */
+  var TERMS_VERSION = 'v1.0 (23-12-2026)';
+  var RELATIONSHIPS = ['पिता', 'माता', 'अभिभावक', 'बड़ा भाई/बहन', 'शिक्षक/व्यवस्थापक', 'अन्य'];
+
+  function classList() {
+    var out = [];
+    for (var i = 1; i <= 12; i++) out.push(String(i));
+    return out;
+  }
+
+  function classLabel(c) {
+    return c ? 'कक्षा ' + c : '';
+  }
+
+  function consentOf(p) {
+    return (p && p.consent) ? p.consent : {};
+  }
+
+  /* फ़ोटो तभी दिखे जब मान्य फ़ोटो-सहमति दर्ज हो */
+  function photoAllowed(p) {
+    return !!(p && p.photo && p.consent && p.consent.photoConsent === true);
+  }
+
+  /* ============ आयु गणना (जन्मतिथि से, स्वतः) ============ */
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function todayISO() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  /* पूर्ण वर्ष, महीने और दिन — जन्मदिन और लीप वर्ष सहित सही गणना
+     (महीने के अंत और 29 फ़रवरी के जन्मदिन पर भी दिन कभी ऋणात्मक नहीं होते) */
+  function daysInMonth(y, m) {
+    return new Date(y, m + 1, 0).getDate();
+  }
+
+  function clampDate(y, m, d) {
+    return new Date(y, m, Math.min(d, daysInMonth(y, m)));
+  }
+
+  function calcAge(dob, now) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || ''));
+    if (!m) return null;
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    var born = new Date(y, mo - 1, d);
+    if (born.getFullYear() !== y || born.getMonth() !== mo - 1 || born.getDate() !== d) return null;
+    var t = now ? new Date(now) : new Date();
+    var today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    if (born.getTime() > today.getTime()) return null;
+
+    /* पूर्ण वर्ष */
+    var years = today.getFullYear() - born.getFullYear();
+    var anniv = clampDate(today.getFullYear(), born.getMonth(), born.getDate());
+    if (anniv.getTime() > today.getTime()) years -= 1;
+
+    /* पिछले जन्मदिन से महीने और दिन */
+    var cursor = clampDate(born.getFullYear() + years, born.getMonth(), born.getDate());
+    var months = 0;
+    for (var i = 0; i < 12; i++) {
+      var next = clampDate(born.getFullYear() + years, born.getMonth() + months + 1, born.getDate());
+      if (next.getTime() <= today.getTime()) {
+        months += 1;
+        cursor = next;
+      } else {
+        break;
+      }
+    }
+    var days = Math.round((today.getTime() - cursor.getTime()) / 86400000);
+    return { years: years, months: months, days: days };
+  }
+
+  function formatAge(a) {
+    if (!a) return '—';
+    return a.years + ' वर्ष, ' + a.months + ' महीने';
+  }
+
+  function formatAgeFull(a) {
+    if (!a) return '—';
+    return a.years + ' वर्ष, ' + a.months + ' महीने, ' + a.days + ' दिन' +
+      ' (Age: ' + a.years + ' years, ' + a.months + ' months, ' + a.days + ' days)';
+  }
+
+  function ageOfProfile(p) {
+    return calcAge(p ? p.dob : null);
+  }
+
   function avatarHtml(p, size) {
-    if (p.photo) {
+    if (photoAllowed(p)) {
       return '<div class="avatar ' + (size || '') + '"><img src="' + p.photo + '" alt="' + esc(p.name) + '"></div>';
     }
     var d = dreamOf(p.dream);
     return '<div class="avatar placeholder ' + (size || '') + '">' +
-      '<div class="avatar-icon">' + IC(d ? d.icon : 'ujwal') + '</div></div>';
+      '<div class="avatar-icon">' + IC(d ? d.icon : 'mascot') + '</div></div>';
   }
 
   function renderProfileForm(id) {
     var isNew = id === 'new' || !getProfile(id);
     var p = isNew
-      ? { id: null, name: '', photo: null, dream: null }
+      ? { id: null, name: '', photo: null, dream: null, className: '', school: '', dob: '', consent: {} }
       : getProfile(id);
+    var cons = consentOf(p);
 
     var dreamCards = C.dreams.map(function (d) {
       return '<button type="button" class="dream-card' + (p.dream === d.id ? ' picked' : '') + '" data-dream="' + d.id + '">' +
         '<div class="dream-icon">' + IC(d.icon) + '</div><span>' + esc(d.label) + '</span></button>';
     }).join('');
 
+    var classOpts = '<option value="">— कक्षा चुनें —</option>' + classList().map(function (c) {
+      return '<option value="' + c + '"' + (String(p.className) === c ? ' selected' : '') + '>' + classLabel(c) + '</option>';
+    }).join('');
+
+    var relOpts = '<option value="">— संबंध चुनें —</option>' + RELATIONSHIPS.map(function (r) {
+      return '<option value="' + esc(r) + '"' + (cons.relationship === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+    }).join('');
+
+    var hasPhotoConsent = cons.photoConsent === true;
+
     view().innerHTML =
       '<div class="card form-card">' +
         '<h2>' + (isNew ? 'नई प्रोफ़ाइल बनाओ' : 'प्रोफ़ाइल बदलो') + '</h2>' +
         '<p class="muted">यह काम शिक्षक / व्यवस्थापक की देखरेख में करें।</p>' +
 
-        '<label class="field-label">बच्चे का नाम</label>' +
+        '<label class="field-label">1. बच्चे का नाम <span class="req">*</span></label>' +
         '<input class="field" id="pfName" value="' + esc(p.name) + '" placeholder="जैसे: आरव">' +
 
-        '<label class="field-label">बच्चे की फ़ोटो (वैकल्पिक)</label>' +
-        '<div class="photo-row">' +
-          '<div id="pfPhotoBox">' + avatarHtml({ name: p.name || 'बच्चा', photo: p.photo, dream: p.dream }, 'big') + '</div>' +
+        '<label class="field-label">2. कक्षा (Class / Kaksha) <span class="req">*</span></label>' +
+        '<select class="field" id="pfClass">' + classOpts + '</select>' +
+
+        '<label class="field-label">3. स्कूल का नाम (School Name) <span class="req">*</span></label>' +
+        '<input class="field" id="pfSchool" value="' + esc(p.school || '') + '" placeholder="जैसे: उज्ज्वल प्राथमिक विद्यालय">' +
+
+        '<label class="field-label">4. जन्मतिथि (Date of Birth) <span class="req">*</span></label>' +
+        '<input class="field" type="date" id="pfDob" value="' + esc(p.dob || '') + '" max="' + todayISO() + '" min="1900-01-01">' +
+        '<div class="age-box" id="pfAgeBox">' + ageBoxHtml(p) + '</div>' +
+        '<p class="note">आयु जन्मतिथि से अपने आप निकाली जाती है — बच्चे से उम्र अलग से नहीं पूछी जाती। भविष्य की तारीख नहीं दी जा सकती।</p>' +
+
+        '<label class="field-label">5. बच्चे की फ़ोटो (वैकल्पिक)</label>' +
+        '<div class="photo-row" id="pfPhotoRow">' +
+          '<div id="pfPhotoBox">' + avatarHtml({ name: p.name || 'बच्चा', photo: p.photo, dream: p.dream, consent: cons }, 'big') + '</div>' +
           '<div class="photo-actions">' +
             '<input type="file" id="pfFile" accept="image/*" class="hidden-input">' +
             '<button class="btn btn-outline" id="pfUpload">' + IC('camera') + ' फ़ोटो चुनें</button>' +
             '<button class="btn btn-ghost" id="pfRemove">' + IC('bin') + ' फ़ोटो हटाएँ</button>' +
           '</div>' +
         '</div>' +
-        '<p class="note">फ़ोटो लेने से पहले माता-पिता / संस्था की अनुमति लें। फ़ोटो और नाम सार्वजनिक वेबसाइट पर नहीं दिखाए जाते।</p>' +
+        '<p class="note" id="pfPhotoNote">' + (hasPhotoConsent
+          ? 'फ़ोटो दिखाने की अनुमति दर्ज है। फ़ोटो केवल इसी ऐप में शिक्षक/व्यवस्थापक को दिखती है।'
+          : 'फ़ोटो तभी दिखाई देगी जब नीचे "फ़ोटो की अनुमति" दी जाएगी। बिना अनुमति के फ़ोटो नहीं दिखाई जाती।') + '</p>' +
 
-        '<label class="field-label">आप बड़े होकर क्या बनना चाहते हैं?</label>' +
+        '<label class="field-label">6. मेरा सपना (क्या बनना चाहते हैं?)</label>' +
         '<div class="dream-grid" id="dreamGrid">' + dreamCards + '</div>' +
+
+        '<h3 class="section-title">जानकारी क्यों माँगी जाती है?</h3>' +
+        '<details class="policy-box"><summary>किस जानकारी का क्या उपयोग है?</summary>' +
+          '<ul class="point-list compact">' +
+            '<li><strong>नाम:</strong> बच्चे को उसकी अपनी प्रोफ़ाइल और प्रगति दिखाने के लिए।</li>' +
+            '<li><strong>कक्षा:</strong> उम्र के अनुसार सही पाठ और कक्षा-वार प्रगति देखने के लिए।</li>' +
+            '<li><strong>स्कूल का नाम:</strong> लैब के रिकॉर्ड और पहचान के लिए।</li>' +
+            '<li><strong>जन्मतिथि:</strong> केवल आयु स्वतः निकालने के लिए (आयु अलग से नहीं पूछी जाती)।</li>' +
+            '<li><strong>फ़ोटो:</strong> केवल तभी जब अभिभावक की अनुमति हो — केवल इसी ऐप में।</li>' +
+            '<li><strong>सपना:</strong> बच्चे की रुचि दिखाने और उत्साह बढ़ाने के लिए।</li>' +
+          '</ul>' +
+          '<p class="small muted">केवल शैक्षिक कार्यक्रम के लिए ज़रूरी जानकारी ही ली जाती है। कोई जानकारी इंटरनेट पर नहीं भेजी जाती।</p>' +
+        '</details>' +
+
+        '<h3 class="section-title">नियम एवं शर्तें, गोपनीयता और बाल-सुरक्षा</h3>' +
+        '<details class="policy-box"><summary>नियम एवं शर्तें (Terms &amp; Conditions) — पढ़ने के लिए दबाएँ</summary>' +
+          '<p>1. यह ऐप Ujjawal Computer Lab के शैक्षिक उपयोग के लिए है।</p>' +
+          '<p>2. प्रोफ़ाइल बनाना और बदलना केवल शिक्षक / व्यवस्थापक की देखरेख में होगा।</p>' +
+          '<p>3. ऐप कभी बच्चों से असली पासवर्ड या OTP नहीं माँगता।</p>' +
+          '<p>4. रिकॉर्ड केवल लैब के कंप्यूटर पर सुरक्षित रहेंगे; इन्हें सार्वजनिक नहीं किया जाएगा।</p>' +
+          '<p>5. सेवा बंद करने या रिकॉर्ड हटाने का अनुरोध व्यवस्थापक से किया जा सकता है।</p>' +
+        '</details>' +
+        '<details class="policy-box"><summary>गोपनीयता नीति (Privacy Notice) — पढ़ने के लिए दबाएँ</summary>' +
+          '<p>1. सभी जानकारी (नाम, कक्षा, स्कूल, जन्मतिथि, फ़ोटो, सपना) इसी कंप्यूटर/ब्राउज़र में रहती है।</p>' +
+          '<p>2. कोई डेटा किसी सर्वर, क्लाउड या सार्वजनिक वेबसाइट पर नहीं जाता।</p>' +
+          '<p>3. किसी बच्चे का व्यक्तिगत विवरण किसी सार्वजनिक लिंक से उपलब्ध नहीं होता।</p>' +
+          '<p>4. अभिभावक चाहें तो किसी भी समय फ़ोटो-सहमति वापस ले सकते हैं — फ़ोटो तुरंत दिखनी बंद हो जाएगी।</p>' +
+          '<p>5. रिकॉर्ड देखना, सुधारना, निर्यात करना और हटाना व्यवस्थापक पैनल से संभव है।</p>' +
+        '</details>' +
+        '<details class="policy-box"><summary>बाल-सुरक्षा एवं डेटा उपयोग नीति (Child Safety &amp; Data Usage Policy)</summary>' +
+          '<p>1. बच्चों की फ़ोटो का प्रचार, विज्ञापन या सामाजिक मीडिया पर उपयोग वर्जित है।</p>' +
+          '<p>2. फ़ोटो और व्यक्तिगत जानकारी केवल अधिकृत शिक्षक/व्यवस्थापक को दिखती है।</p>' +
+          '<p>3. ऐप बच्चों से संवाद (chat) की सुविधा नहीं देता और न ही अनजान लोगों से मिलवाता है।</p>' +
+          '<p>4. कुछ भी अनुचित लगे तो बच्चा किसी भरोसेमंद वयस्क को बताए — यही ऐप सिखाता है।</p>' +
+          '<p>5. डेटा केवल शैक्षिक उद्देश्य के लिए उपयोग होता है।</p>' +
+        '</details>' +
+
+        '<label class="check-row mandatory"><input type="checkbox" id="pfTerms"' + (cons.termsAccepted ? ' checked' : '') + '>' +
+          '<span>मैंने नियम एवं शर्तें तथा गोपनीयता नीति पढ़ ली हैं और उन्हें स्वीकार करता/करती हूँ। ' +
+          '<span class="muted small">(I have read and accept the Terms &amp; Conditions and Privacy Policy.)</span> <span class="req">*</span></span></label>' +
+
+        '<h3 class="section-title">अभिभावक की सहमति (Parent / Guardian Consent)</h3>' +
+        '<label class="field-label">अभिभावक का नाम <span class="req">*</span></label>' +
+        '<input class="field" id="pfParentName" value="' + esc(cons.parentName || '') + '" placeholder="जैसे: श्रीमती सुनीता शर्मा">' +
+        '<label class="field-label">बच्चे से संबंध <span class="req">*</span></label>' +
+        '<select class="field" id="pfRelationship">' + relOpts + '</select>' +
+        '<label class="check-row mandatory"><input type="checkbox" id="pfParentConsent"' + (cons.parentConsent ? ' checked' : '') + '>' +
+          '<span>मैं अभिभावक हूँ और मेरे बच्चे की उपरोक्त जानकारी इस ऐप में शैक्षिक उपयोग के लिए रखने की सहमति देता/देती हूँ। <span class="req">*</span></span></label>' +
+
+        '<h3 class="section-title">फ़ोटो की अनुमति (वैकल्पिक / Optional)</h3>' +
+        '<label class="check-row"><input type="checkbox" id="pfPhotoConsent"' + (hasPhotoConsent ? ' checked' : '') + '>' +
+          '<span>मैं अपने बच्चे की फोटो को उज्ज्वल बालमित्र लर्निंग प्लेटफॉर्म पर दिखाने की अनुमति देता/देती हूँ। ' +
+          '<span class="muted small">(I give permission for my child\'s photograph to be displayed within the Ujjawal बालमित्र learning platform.)</span></span></label>' +
+        '<p class="note">यह अनुमति पूरी तरह वैकल्पिक है। अनुमति न देने पर भी पंजीकरण और सीखना जारी रहेगा — बस फ़ोटो नहीं दिखाई जाएगी। अनुमति व्यवस्थापक पैनल से कभी भी वापस ली जा सकती है।</p>' +
 
         '<div class="row-actions">' +
           '<button class="btn btn-ghost" id="pfCancel">रद्द करें</button>' +
@@ -499,8 +698,9 @@
         '</div>' +
       '</div>';
 
-    var chosen = p.dream;
-    var photoData = p.photo || null;
+    var chosen = p.dream || null;
+    var photoData = photoAllowed(p) ? p.photo : (p.photo && cons.photoConsent !== false ? p.photo : null);
+    if (!isNew && !hasPhotoConsent) photoData = p.photo || null;
 
     Array.prototype.forEach.call(document.querySelectorAll('[data-dream]'), function (n) {
       n.addEventListener('click', function () {
@@ -510,7 +710,32 @@
       });
     });
 
-    $('pfUpload').onclick = function () { $('pfFile').click(); };
+    function refreshAge() {
+      $('pfAgeBox').innerHTML = ageBoxHtml({ dob: $('pfDob').value });
+    }
+    $('pfDob').onchange = refreshAge;
+    $('pfDob').oninput = refreshAge;
+
+    function refreshPhotoNote() {
+      var ok = $('pfPhotoConsent').checked;
+      $('pfPhotoNote').textContent = ok
+        ? 'फ़ोटो दिखाने की अनुमति दर्ज है। फ़ोटो केवल इसी ऐप में शिक्षक/व्यवस्थापक को दिखती है।'
+        : 'फ़ोटो दिखाई नहीं देगी (अनुमति नहीं)। पंजीकरण और सीखना फिर भी जारी रहेगा।';
+    }
+    $('pfPhotoConsent').onchange = function () {
+      refreshPhotoNote();
+      if (!$('pfPhotoConsent').checked) {
+        photoData = null;
+        $('pfPhotoBox').innerHTML = avatarHtml({ name: 'बच्चा', photo: null, dream: chosen, consent: {} }, 'big');
+      }
+    };
+
+    $('pfUpload').onclick = function () {
+      if (!$('pfPhotoConsent').checked) {
+        return toast('फ़ोटो जोड़ने से पहले अभिभावक की फ़ोटो-अनुमति चुनें।', 'err');
+      }
+      $('pfFile').click();
+    };
     $('pfFile').onchange = function (e) {
       var file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -524,20 +749,59 @@
     };
     $('pfRemove').onclick = function () {
       photoData = null;
-      $('pfPhotoBox').innerHTML = avatarHtml({ name: 'बच्चा', photo: null, dream: chosen }, 'big');
+      $('pfPhotoBox').innerHTML = avatarHtml({ name: 'बच्चा', photo: null, dream: chosen, consent: {} }, 'big');
     };
 
     $('pfCancel').onclick = function () { go(isNew ? '#/profiles' : '#/learn'); };
 
     $('pfSave').onclick = function () {
       var name = $('pfName').value.trim();
+      var className = $('pfClass').value;
+      var school = $('pfSchool').value.trim();
+      var dob = $('pfDob').value;
+      var parentName = $('pfParentName').value.trim();
+      var relationship = $('pfRelationship').value;
+      var termsOk = $('pfTerms').checked;
+      var parentOk = $('pfParentConsent').checked;
+      var photoOk = $('pfPhotoConsent').checked;
+
       if (name.length < 2) return toast('कृपया बच्चे का नाम लिखें।', 'err');
+      if (!className) return toast('कृपया कक्षा चुनें।', 'err');
+      if (school.length < 2) return toast('कृपया स्कूल का नाम लिखें।', 'err');
+      if (!dob) return toast('कृपया जन्मतिथि चुनें।', 'err');
+      if (!calcAge(dob)) return toast('जन्मतिथि सही नहीं है। आज या उससे पहले की तारीख चुनें।', 'err');
+      if (!termsOk) return toast('आगे बढ़ने के लिए नियम एवं शर्तें और गोपनीयता नीति स्वीकार करना ज़रूरी है।', 'err');
+      if (parentName.length < 2) return toast('कृपया अभिभावक का नाम लिखें।', 'err');
+      if (!relationship) return toast('कृपया बच्चे से संबंध चुनें।', 'err');
+      if (!parentOk) return toast('अभिभावक की सहमति ज़रूरी है।', 'err');
+
+      if (!photoOk) photoData = null;
+
+      var prev = isNew ? null : p;
+      var prevCons = prev ? consentOf(prev) : {};
+      var consentRecord = {
+        termsAccepted: true,
+        termsVersion: TERMS_VERSION,
+        acceptedAt: prevCons.acceptedAt || Date.now(),
+        updatedAt: Date.now(),
+        parentName: parentName,
+        relationship: relationship,
+        parentConsent: true,
+        photoConsent: photoOk,
+        photoConsentAt: photoOk ? (prevCons.photoConsentAt || Date.now()) : null,
+        photoConsentWithdrawnAt: photoOk ? null : (prevCons.photoConsent === true ? Date.now() : (prevCons.photoConsentWithdrawnAt || null))
+      };
+
       if (isNew) {
         var np = {
           id: newId(),
           name: name,
+          className: className,
+          school: school,
+          dob: dob,
           photo: photoData,
           dream: chosen,
+          consent: consentRecord,
           active: true,
           createdAt: Date.now(),
           updatedAt: Date.now(),
@@ -552,8 +816,12 @@
         });
       } else {
         p.name = name;
+        p.className = className;
+        p.school = school;
+        p.dob = dob;
         p.photo = photoData;
         p.dream = chosen;
+        p.consent = consentRecord;
         p.updatedAt = Date.now();
         saveProfiles().then(function () {
           toast('प्रोफ़ाइल सहेज दी गई।');
@@ -561,6 +829,15 @@
         });
       }
     };
+  }
+
+  function ageBoxHtml(p) {
+    var a = calcAge(p ? p.dob : null);
+    if (!a) {
+      return '<span class="muted small">उम्र: जन्मतिथि चुनने पर स्वतः दिखेगी (Age is calculated automatically from the date of birth).</span>';
+    }
+    return '<span class="age-chip">' + IC('clock') + '</span>' +
+      '<span><strong>उम्र (Age):</strong> ' + esc(formatAge(a)) + ' · ' + esc(formatAgeFull(a)) + '</span>';
   }
 
   function resizeImage(file, maxSize) {
@@ -595,7 +872,7 @@
     if (!p) {
       view().innerHTML =
         '<div class="card empty-state">' +
-          '<div class="empty-icon">' + IC('ujwalWave') + '</div>' +
+          '<div class="empty-icon">' + IC('mascotWave') + '</div>' +
           '<h2>पहले अपनी प्रोफ़ाइल चुनें</h2>' +
           '<p class="muted">सीखना शुरू करने के लिए अपना नाम चुनें या नई प्रोफ़ाइल बनाएँ।</p>' +
           '<button class="btn btn-primary big" data-go="#/profiles">प्रोफ़ाइल चुनें</button>' +
@@ -629,7 +906,10 @@
     view().innerHTML =
       '<div class="page-head">' +
         '<h2>सीखने की दुनिया</h2>' +
-        '<p class="muted">नमस्ते ' + esc(p.name) + '! एक अध्याय चुनो और आगे बढ़ो।</p>' +
+        '<p class="muted">नमस्ते ' + esc(p.name) + '! ' +
+          (p.className ? esc(classLabel(p.className)) + ' · ' : '') +
+          'उम्र: ' + esc(formatAge(ageOfProfile(p))) +
+          ' — एक अध्याय चुनो और आगे बढ़ो।</p>' +
       '</div>' +
       '<div class="learn-list">' + cards + '</div>' +
       '<h3 class="section-title">सीखने के माइलस्टोन</h3>' +
@@ -695,7 +975,7 @@
     if (step.type === 'meet') {
       body =
         '<div class="step-meet">' +
-          '<div class="mascot big">' + IC(step.icon || 'ujwalWave') + '</div>' +
+          '<div class="mascot big">' + IC(step.icon || 'mascotWave') + '</div>' +
           '<h2>' + esc(step.title) + '</h2>' +
           '<p class="lead">' + esc(step.text) + '</p>' +
           '<ul class="point-list">' + (step.points || []).map(function (t) {
@@ -856,7 +1136,7 @@
   function renderHelp() {
     view().innerHTML =
       '<div class="page-head"><h2>मदद, गोपनीयता और जानकारी</h2>' +
-      '<p class="muted">Ujjawal बालमित्र — Ujwal Computer Lab के लिए।</p></div>' +
+      '<p class="muted">Ujjawal बालमित्र — Ujjawal Computer Lab के लिए।</p></div>' +
 
       '<div class="help-grid">' +
         '<div class="card"><h3>' + IC('shield') + ' गोपनीयता</h3>' +
@@ -864,6 +1144,8 @@
           '<li>बच्चों के नाम, फ़ोटो और प्रगति केवल इसी कंप्यूटर/ब्राउज़र में सुरक्षित रहती है।</li>' +
           '<li>कोई भी जानकारी इंटरनेट पर नहीं भेजी जाती और न ही सार्वजनिक वेबसाइट पर दिखाई जाती है।</li>' +
           '<li>फ़ोटो और व्यक्तिगत जानकारी संग्रह करने से पहले माता-पिता / संस्था की अनुमति लें।</li>' +
+          '<li>हर प्रोफ़ाइल में सहमति रिकॉर्ड दर्ज होता है — नियम स्वीकृति, अभिभावक की सहमति और अलग फ़ोटो-सहमति।</li>' +
+          '<li>अभिभावक किसी भी समय फ़ोटो-सहमति वापस ले सकते हैं; फ़ोटो तुरंत दिखनी बंद हो जाती है।</li>' +
           '<li>व्यवस्थापक पैनल से किसी भी बच्चे का रिकॉर्ड हटाया या निर्यात किया जा सकता है।</li>' +
         '</ul></div>' +
 
@@ -884,7 +1166,7 @@
 
         '<div class="card"><h3>' + IC('help') + ' सीखने का तरीका</h3>' +
         '<ul class="point-list">' +
-          '<li>हर अध्याय में: Ujwal से मिलो → कहानी → चित्रों से सीखो → खेल → असली काम → बधाई।</li>' +
+          '<li>हर अध्याय में: Ujjawal से मिलो → कहानी → चित्रों से सीखो → खेल → असली काम → बधाई।</li>' +
           '<li>हर खेल में संकेत (hint) बटन उपलब्ध है।</li>' +
           '<li>प्रगति अपने आप सहेजी जाती है।</li>' +
         '</ul></div>' +
@@ -952,7 +1234,18 @@
     saveProfiles: saveProfiles,
     saveSettings: saveSettings,
     loadAll: loadAll,
-    modulePercent: modulePercent
+    modulePercent: modulePercent,
+    calcAge: calcAge,
+    formatAge: formatAge,
+    formatAgeFull: formatAgeFull,
+    ageOfProfile: ageOfProfile,
+    todayISO: todayISO,
+    photoAllowed: photoAllowed,
+    consentOf: consentOf,
+    classList: classList,
+    classLabel: classLabel,
+    RELATIONSHIPS: RELATIONSHIPS,
+    TERMS_VERSION: TERMS_VERSION
   };
 
   if (document.readyState === 'loading') {

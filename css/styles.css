@@ -223,6 +223,89 @@ button, input, select, textarea { font-family: inherit; }
 
 .hidden-input { display: none; }
 
+/* ---------------- प्रोफ़ाइल फ़ॉर्म: नए फ़ील्ड और सहमति ---------------- */
+.req { color: var(--red); font-weight: 800; }
+
+.age-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #EAF7EF;
+  border: 2px solid var(--green);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin: 10px 0;
+}
+
+.age-chip { width: 28px; height: 28px; flex: none; }
+
+.policy-box {
+  background: #FFF9EF;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin: 10px 0;
+}
+
+.policy-box summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.policy-box p { margin: 8px 0; font-size: 0.95rem; }
+
+.check-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: #FFF3D6;
+  border: 2px solid var(--yellow);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  cursor: pointer;
+}
+
+.check-row.mandatory { background: #FFE9E9; border-color: var(--red); }
+.check-row input[type="checkbox"] { width: 24px; height: 24px; margin-top: 3px; flex: none; }
+.check-row span { flex: 1 1 auto; }
+
+.class-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.class-chip {
+  background: #F4FAFF;
+  border: 2px solid #DDEEFA;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.class-chip span { color: var(--muted); font-size: 0.9rem; }
+
+.consent-card { background: #FBF9FF; }
+
+.consent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.consent-grid > div {
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+}
+
 /* ---------------- होम ---------------- */
 .hero {
   display: flex;
