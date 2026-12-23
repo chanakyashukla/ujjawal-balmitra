@@ -348,6 +348,51 @@ table.matrix tbody tr:hover td.sticky { background: #FFF9EF; }
 .tick-no { color: #C9B99E; }
 .tiny { font-size: 0.74rem; }
 
+/* ---------------- लैब डेटा — अपलोड और रिपोर्ट ---------------- */
+.tab.labs {
+  background: var(--green);
+  color: #fff;
+  border-color: var(--green);
+}
+
+.tab.labs:hover { background: var(--green-dark); }
+
+.upload-card {
+  background: #F1FBF5;
+  border: 2px solid var(--green);
+}
+
+.upload-card h3 { display: flex; align-items: center; gap: 10px; }
+.upload-card h3 svg { width: 30px; height: 30px; }
+
+.import-preview {
+  background: #fff;
+  border: 2px solid var(--blue);
+  border-radius: 14px;
+  padding: 18px;
+  margin-top: 16px;
+}
+
+.code-sample {
+  background: #2D3748;
+  color: #E9ECF9;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 0.82rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.pct-cell { min-width: 150px; }
+.pct-cell .progress { margin-bottom: 4px; }
+
+@media print {
+  .topbar, .footer, .admin-tabs, .admin-actions, .row-actions, .toast, .modal { display: none !important; }
+  body { background: #fff; }
+  .card, .stat-card { box-shadow: none; border: 1px solid #ddd; }
+  .print-head { text-align: center; border: none; }
+}
+
 /* ---------------- होम ---------------- */
 .hero {
   display: flex;

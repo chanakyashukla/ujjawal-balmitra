@@ -79,6 +79,9 @@
       return Store.get('profiles', []);
     }).then(function (p) {
       data.profiles = p || [];
+      return Store.get('labs', []);
+    }).then(function (l) {
+      data.labs = l || [];
       return migrateData();
     }).then(function () {
       return data;
@@ -139,6 +142,10 @@
 
   function saveSettings() {
     return Store.set('settings', data.settings);
+  }
+
+  function saveLabs() {
+    return Store.set('labs', data.labs || []);
   }
 
   function getProfile(id) {
@@ -1271,6 +1278,7 @@
     data: data,
     saveProfiles: saveProfiles,
     saveSettings: saveSettings,
+    saveLabs: saveLabs,
     loadAll: loadAll,
     modulePercent: modulePercent,
     calcAge: calcAge,

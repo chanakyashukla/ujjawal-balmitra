@@ -134,6 +134,8 @@
       case 'login': return renderLogin();
       case 'dashboard': return renderDashboard();
       case 'master': return renderMaster();
+      case 'labs': return renderLabs();
+      case 'lab': return renderLabReport(arg);
       case 'children': return renderChildren();
       case 'child': return renderChild(arg);
       case 'settings': return renderSettings();
@@ -154,6 +156,7 @@
       '<div class="admin-tabs">' +
         '<button class="tab" data-go="#/admin/dashboard">डैशबोर्ड</button>' +
         '<button class="tab master" data-go="#/admin/master">मास्टर डैशबोर्ड — सभी गतिविधियाँ</button>' +
+        '<button class="tab labs" data-go="#/admin/labs">लैब डेटा — अपलोड और रिपोर्ट</button>' +
         '<button class="tab" data-go="#/admin/children">बच्चों के रिकॉर्ड</button>' +
         '<button class="tab" data-go="#/admin/settings">सेटिंग्स और बैकअप</button>' +
       '</div>' +
@@ -520,6 +523,455 @@
     var csv = '\ufeff' + rows.join('\r\n');
     A.download('ujjawal-master-activity-report-' + Date.now() + '.csv', csv, 'text/csv;charset=utf-8');
     A.toast('गतिविधि रिपोर्ट डाउनलोड हो गई।');
+  }
+
+  /* ================= लैब डेटा — अपलोड, संकलन और रिपोर्ट ================= */
+  var pendingImport = null;
+
+  function labStats(profiles) {
+    var acts = allActivities();
+    var s = {
+      children: profiles.length,
+      complete: 0,
+      active: 0,
+      activitiesDone: 0,
+      activitiesTotal: acts.length * profiles.length,
+      milestones: 0,
+      chaptersDone: 0
+    };
+    profiles.forEach(function (p) {
+      if (isCompleteProfile(p)) s.complete++;
+      if (p.active !== false) s.active++;
+      s.milestones += Object.keys(p.milestones || {}).length;
+      acts.forEach(function (a) {
+        var pr = p.progress && p.progress[a.moduleId];
+        if (pr && pr.activities && pr.activities[a.id]) s.activitiesDone++;
+      });
+      C.modules.forEach(function (mod) {
+        var pr = p.progress && p.progress[mod.id];
+        if (pr && pr.completed) s.chaptersDone++;
+      });
+    });
+    s.pending = s.activitiesTotal - s.activitiesDone;
+    s.pct = s.activitiesTotal ? Math.round((s.activitiesDone / s.activitiesTotal) * 100) : 0;
+    return s;
+  }
+
+  function parseLabBackup(text) {
+    var obj = JSON.parse(text);
+    var payload = (obj && obj.data) ? obj.data : obj;
+    var profiles = payload && Array.isArray(payload.profiles) ? payload.profiles
+      : (obj && Array.isArray(obj.profiles) ? obj.profiles : null);
+    if (!profiles) throw new Error('इस फ़ाइल में कोई बच्चों का रिकॉर्ड नहीं मिला।');
+    var valid = profiles.filter(function (p) { return p && typeof p.name === 'string'; });
+    if (!valid.length) throw new Error('फ़ाइल में मान्य रिकॉर्ड नहीं मिले।');
+    var labName = (payload && payload.settings && payload.settings.labName) || obj.labName || '';
+    return { profiles: valid, labName: labName, settings: (payload && payload.settings) || null };
+  }
+
+  function masterGate(thenFn) {
+    var A = global.App;
+    if (A.state.masterLoggedIn) { thenFn(); return; }
+    if (!A.hasMaster()) {
+      adminShell('लैब डेटा — मास्टर पासवर्ड आवश्यक',
+        '<div class="card login-card">' +
+          '<div class="admin-badge big">' + IC('medal') + '</div>' +
+          '<h2>पहले मास्टर व्यवस्थापक बनाएँ</h2>' +
+          '<p class="muted">लैब डेटा अपलोड और रिपोर्ट के लिए मास्टर पासवर्ड चाहिए। ' +
+            'पहले "मास्टर डैशबोर्ड" टैब में मास्टर पासवर्ड बनाएँ।</p>' +
+          '<button class="btn btn-primary big" data-go="#/admin/master">मास्टर पासवर्ड बनाएँ</button>' +
+        '</div>');
+      return;
+    }
+    adminShell('लैब डेटा — मास्टर लॉगिन',
+      '<div class="card login-card">' +
+        '<div class="admin-badge big">' + IC('medal') + '</div>' +
+        '<h2>मास्टर व्यवस्थापक लॉगिन</h2>' +
+        '<p class="muted">लैब डेटा अपलोड/रिपोर्ट देखने के लिए मास्टर पासवर्ड डालें।</p>' +
+        '<label class="field-label">मास्टर पासवर्ड</label>' +
+        '<input class="field" type="password" id="lgLogin">' +
+        '<button class="btn btn-primary big" id="lgLoginBtn">आगे बढ़ें</button>' +
+      '</div>');
+    var doLogin = function () {
+      if (A.verifyMaster(el('lgLogin').value)) {
+        A.state.masterLoggedIn = true;
+        A.toast('स्वागत है, मास्टर व्यवस्थापक!');
+        thenFn();
+      } else {
+        A.toast('मास्टर पासवर्ड गलत है।', 'err');
+      }
+    };
+    el('lgLoginBtn').onclick = doLogin;
+    el('lgLogin').onkeydown = function (e) { if (e.key === 'Enter') doLogin(); };
+  }
+
+  function renderLabs() {
+    masterGate(renderLabsBody);
+  }
+
+  function renderLabsBody() {
+    var A = global.App;
+    var labs = A.data.labs || [];
+
+    /* संकलित आँकड़े */
+    var totalChildren = 0, totalDone = 0, totalSlots = 0;
+    var compareRows = labs.map(function (lab) {
+      var s = labStats(lab.profiles || []);
+      totalChildren += s.children;
+      totalDone += s.activitiesDone;
+      totalSlots += s.activitiesTotal;
+      return '<tr>' +
+        '<td><strong>' + esc(lab.name) + '</strong><br><span class="small muted">' +
+          (lab.sourceFile ? esc(lab.sourceFile) : 'स्थानीय डेटा') + '</span></td>' +
+        '<td>' + s.children + ' बच्चे</td>' +
+        '<td>' + s.activitiesDone + ' / ' + s.activitiesTotal + '</td>' +
+        '<td class="pct-cell"><div class="progress tall"><div class="progress-fill" style="width:' + s.pct + '%;background:#43B77A"></div></div>' +
+          '<span class="small muted">' + s.pct + '%</span></td>' +
+        '<td>' + s.milestones + '</td>' +
+        '<td>' + esc(A.formatDate(lab.importedAt)) + '</td>' +
+        '<td class="row-actions tight">' +
+          '<button class="btn btn-outline small-btn" data-lab="' + esc(lab.id) + '">रिपोर्ट</button>' +
+          '<button class="btn btn-ghost small-btn" data-labcsv="' + esc(lab.id) + '">CSV</button>' +
+          '<button class="btn btn-ghost small-btn" data-labdel="' + esc(lab.id) + '">हटाएँ</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    var overallPct = totalSlots ? Math.round((totalDone / totalSlots) * 100) : 0;
+
+    adminShell('लैब डेटा — अपलोड, संकलन और रिपोर्ट (Lab Data)',
+      '<div class="card upload-card">' +
+        '<h3>' + IC('download') + ' लैब कंप्यूटर का डेटा अपलोड करें</h3>' +
+        '<p class="muted">हर लैब कंप्यूटर के व्यवस्थापक पैनल → "सेटिंग्स और बैकअप" से बनी ' +
+          '<strong>बैकअप (JSON) फ़ाइल</strong> यहाँ चुनें। चुनते ही फ़ाइल की जानकारी दिखेगी, फिर "आयात करें" दबाएँ।</p>' +
+        '<div class="photo-actions">' +
+          '<input type="file" id="lbFile" accept=".json,application/json" class="hidden-input">' +
+          '<button class="btn btn-primary" id="lbChoose">' + IC('save') + ' फ़ाइल चुनें (Select &amp; Upload)</button>' +
+          '<button class="btn btn-ghost" id="lbSample">' + IC('file') + ' नमूना फ़ॉर्मेट देखें</button>' +
+        '</div>' +
+        '<div id="lbPreview"></div>' +
+      '</div>' +
+
+      '<h3 class="section-title">संकलित रिपोर्ट — सभी लैब (Compiled Report)</h3>' +
+      '<div class="stat-grid">' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('lab') + '</div>' +
+          '<div class="stat-num">' + labs.length + '</div><div class="stat-label">कुल लैब</div></div>' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('people') + '</div>' +
+          '<div class="stat-num">' + totalChildren + '</div><div class="stat-label">कुल बच्चे (सभी लैब)</div></div>' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('check') + '</div>' +
+          '<div class="stat-num">' + totalDone + '</div><div class="stat-label">गतिविधियाँ पूरी (कुल)</div></div>' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('clock') + '</div>' +
+          '<div class="stat-num">' + Math.max(0, totalSlots - totalDone) + '</div><div class="stat-label">गतिविधियाँ बाकी</div></div>' +
+        '<div class="stat-card"><div class="stat-icon">' + IC('medal') + '</div>' +
+          '<div class="stat-num">' + overallPct + '%</div><div class="stat-label">कुल पूर्णता (सभी लैब)</div></div>' +
+      '</div>' +
+
+      '<div class="card table-card">' +
+        (labs.length
+          ? '<table class="records"><thead><tr>' +
+            '<th>लैब</th><th>बच्चे</th><th>गतिविधियाँ</th><th>पूर्णता</th><th>माइलस्टोन</th><th>अंतिम आयात</th><th>कार्य</th>' +
+            '</tr></thead><tbody>' + compareRows + '</tbody></table>'
+          : '<div class="empty-state"><div class="empty-icon">' + IC('lab') + '</div>' +
+            '<p class="muted">अभी कोई लैब डेटा अपलोड नहीं हुआ। ऊपर से लैब कंप्यूटर की बैकअप फ़ाइल चुनें।</p></div>') +
+      '</div>' +
+
+      '<div class="row-actions">' +
+        '<button class="btn btn-primary big" id="lbCompiledCsv"' + (labs.length ? '' : ' disabled') + '>' +
+          IC('download') + ' संकलित रिपोर्ट (CSV)</button>' +
+        '<button class="btn btn-ghost" id="lbLock">मास्टर डैशबोर्ड बंद करें</button>' +
+      '</div>');
+
+    el('lbChoose').onclick = function () { el('lbFile').click(); };
+    el('lbFile').onchange = function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.size > 20 * 1024 * 1024) return A.toast('फ़ाइल बहुत बड़ी है (20 MB से कम होनी चाहिए)।', 'err');
+      var reader = new FileReader();
+      reader.onerror = function () { A.toast('फ़ाइल नहीं पढ़ी जा सकी।', 'err'); };
+      reader.onload = function () {
+        try {
+          pendingImport = parseLabBackup(reader.result);
+          pendingImport.fileName = file.name;
+          renderLabPreview();
+        } catch (err) {
+          pendingImport = null;
+          A.toast('फ़ाइल ठीक नहीं है: ' + (err.message || 'मान्य बैकअप फ़ाइल नहीं'), 'err');
+        }
+      };
+      reader.readAsText(file);
+    };
+    el('lbSample').onclick = function () {
+      A.openModal(
+        '<h3>मान्य फ़ाइल फ़ॉर्मेट</h3>' +
+        '<p class="muted">व्यवस्थापक पैनल → "सेटिंग्स और बैकअप" → "बैकअप बनाएँ" से बनी JSON फ़ाइल:</p>' +
+        '<pre class="code-sample">{ "app": "Ujjawal Balmitra",\n  "data": {\n    "settings": { "labName": "Ujjawal Lab 1", ... },\n    "profiles": [ { "name": "...", "className": "...",\n                    "progress": { ... }, "milestones": { ... } } ]\n  } }</pre>' +
+        '<p class="small muted">इसी ऐप की बैकअप फ़ाइल स्वीकार होती है। फ़ोटो वैकल्पिक हैं।</p>' +
+        '<div class="modal-actions"><button class="btn btn-primary" id="lbSampleClose">ठीक है</button></div>');
+      el('lbSampleClose').onclick = A.closeModal;
+    };
+    el('lbLock').onclick = function () {
+      A.state.masterLoggedIn = false;
+      A.toast('मास्टर डैशबोर्ड बंद कर दिया गया।');
+      renderLabs();
+    };
+    if (pendingImport) renderLabPreview();
+
+    if (labs.length) {
+      el('lbCompiledCsv').onclick = function () { exportCompiledCsv(); };
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-lab]'), function (n) {
+      n.onclick = function () { A.go('#/admin/lab/' + n.getAttribute('data-lab')); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-labcsv]'), function (n) {
+      n.onclick = function () {
+        var lab = findLab(n.getAttribute('data-labcsv'));
+        if (lab) exportLabCsv(lab);
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-labdel]'), function (n) {
+      n.onclick = function () {
+        var lab = findLab(n.getAttribute('data-labdel'));
+        if (!lab) return;
+        A.openModal('<h3>लैब डेटा हटाएँ?</h3>' +
+          '<p class="muted"><strong>' + esc(lab.name) + '</strong> का अपलोड किया गया डेटा हट जाएगा। ' +
+          'मूल लैब कंप्यूटर का डेटा सुरक्षित रहेगा (यह केवल रिपोर्ट की प्रति है)।</p>' +
+          '<div class="modal-actions">' +
+            '<button class="btn btn-ghost" id="labDelCancel">रद्द करें</button>' +
+            '<button class="btn btn-danger" id="labDelOk">हाँ, हटाएँ</button>' +
+          '</div>');
+        el('labDelCancel').onclick = A.closeModal;
+        el('labDelOk').onclick = function () {
+          A.data.labs = (A.data.labs || []).filter(function (l) { return l.id !== lab.id; });
+          A.saveLabs().then(function () {
+            A.closeModal();
+            A.toast('लैब डेटा हटा दिया गया।');
+            renderLabsBody();
+          });
+        };
+      };
+    });
+  }
+
+  function findLab(id) {
+    var labs = global.App.data.labs || [];
+    for (var i = 0; i < labs.length; i++) if (labs[i].id === id) return labs[i];
+    return null;
+  }
+
+  function renderLabPreview() {
+    var A = global.App;
+    var box = el('lbPreview');
+    if (!box || !pendingImport) return;
+    var p = pendingImport;
+    var s = labStats(p.profiles);
+    var labs = A.data.labs || [];
+    box.innerHTML =
+      '<div class="import-preview">' +
+        '<h4>फ़ाइल की जानकारी — कृपया जाँच लें</h4>' +
+        '<div class="consent-grid">' +
+          '<div><span class="muted small">फ़ाइल</span><br><strong>' + esc(p.fileName) + '</strong></div>' +
+          '<div><span class="muted small">मिले बच्चे</span><br><strong>' + s.children + '</strong></div>' +
+          '<div><span class="muted small">गतिविधियाँ पूरी</span><br><strong>' + s.activitiesDone + ' / ' + s.activitiesTotal + '</strong></div>' +
+          '<div><span class="muted small">पूर्णता</span><br><strong>' + s.pct + '%</strong></div>' +
+        '</div>' +
+        '<label class="field-label">लैब का नाम (रिपोर्ट में यही दिखेगा)</label>' +
+        '<input class="field" id="lbName" value="' + esc(p.labName || '') + '" placeholder="जैसे: Ujjawal Lab — शाखा 1">' +
+        '<label class="field-label">कहाँ सहेजें?</label>' +
+        '<select class="field" id="lbTarget">' +
+          '<option value="new">नई लैब के रूप में सहेजें</option>' +
+          labs.map(function (l) {
+            return '<option value="' + esc(l.id) + '">' + esc(l.name) + ' — पुराना डेटा बदलें</option>';
+          }).join('') +
+        '</select>' +
+        '<label class="check-row"><input type="checkbox" id="lbPhotos">' +
+          '<span>फ़ोटो भी आयात करें <span class="muted small">(जगह अधिक लगती है — रिपोर्ट के लिए आवश्यक नहीं)</span></span></label>' +
+        '<div class="row-actions tight">' +
+          '<button class="btn btn-primary big" id="lbImport">' + IC('save') + ' आयात करें (Upload)</button>' +
+          '<button class="btn btn-ghost" id="lbCancel">रद्द करें</button>' +
+        '</div>' +
+      '</div>';
+
+    el('lbCancel').onclick = function () {
+      pendingImport = null;
+      box.innerHTML = '';
+    };
+    el('lbImport').onclick = function () {
+      var name = el('lbName').value.trim();
+      if (name.length < 2) return A.toast('कृपया लैब का नाम लिखें।', 'err');
+      var target = el('lbTarget').value;
+      var withPhotos = el('lbPhotos').checked;
+
+      var profiles = JSON.parse(JSON.stringify(p.profiles));
+      if (!withPhotos) {
+        profiles.forEach(function (pr) { delete pr.photo; });
+      }
+      var rec = {
+        id: target === 'new' ? ('lab' + Date.now().toString(36)) : target,
+        name: name,
+        importedAt: Date.now(),
+        sourceFile: p.fileName,
+        profiles: profiles
+      };
+      A.data.labs = (A.data.labs || []).filter(function (l) { return l.id !== rec.id; });
+      A.data.labs.push(rec);
+      pendingImport = null;
+      A.saveLabs().then(function () {
+        A.toast('लैब डेटा आयात हो गया: ' + name);
+        renderLabsBody();
+      });
+    };
+  }
+
+  function exportLabCsv(lab) {
+    var A = global.App;
+    var acts = allActivities();
+    var rows = [];
+    var head = ['लैब', 'बच्चे का नाम', 'कक्षा', 'स्कूल', 'जन्मतिथि', 'उम्र'];
+    acts.forEach(function (a) { head.push(a.title); });
+    head.push('गतिविधियाँ पूरी', 'माइलस्टोन');
+    rows.push(head.map(csvCell).join(','));
+    (lab.profiles || []).forEach(function (p) {
+      var age = A.calcAge(p.dob);
+      var row = [lab.name, p.name, A.classLabel(p.className) || '-', p.school || '-', p.dob || '-',
+        age ? A.formatAge(age) : '-'];
+      var done = 0;
+      acts.forEach(function (a) {
+        var pr = p.progress && p.progress[a.moduleId];
+        var ts = pr && pr.activities && pr.activities[a.id];
+        if (ts) done++;
+        row.push(typeof ts === 'number' ? A.formatDate(ts) : (ts ? 'पूरा' : 'बाकी'));
+      });
+      row.push(done + '/' + acts.length, Object.keys(p.milestones || {}).length);
+      rows.push(row.map(csvCell).join(','));
+    });
+    var csv = '\ufeff' + rows.join('\r\n');
+    A.download('lab-report-' + lab.name.replace(/[^\w\u0900-\u097F-]+/g, '_') + '-' + Date.now() + '.csv',
+      csv, 'text/csv;charset=utf-8');
+    A.toast('लैब रिपोर्ट डाउनलोड हो गई।');
+  }
+
+  function exportCompiledCsv() {
+    var A = global.App;
+    var rows = [];
+    rows.push(['लैब', 'बच्चे', 'पूरी प्रोफ़ाइल', 'गतिविधियाँ पूरी', 'गतिविधियाँ कुल',
+      'पूर्णता %', 'माइलस्टोन', 'अध्याय पूरे', 'अंतिम आयात', 'स्रोत फ़ाइल'].map(csvCell).join(','));
+    var t = { children: 0, done: 0, total: 0, ms: 0 };
+    (A.data.labs || []).forEach(function (lab) {
+      var s = labStats(lab.profiles || []);
+      t.children += s.children; t.done += s.activitiesDone;
+      t.total += s.activitiesTotal; t.ms += s.milestones;
+      rows.push([lab.name, s.children, s.complete, s.activitiesDone, s.activitiesTotal,
+        s.pct, s.milestones, s.chaptersDone, A.formatDate(lab.importedAt),
+        lab.sourceFile || '-'].map(csvCell).join(','));
+    });
+    rows.push(['कुल (सभी लैब)', t.children, '', t.done, t.total,
+      t.total ? Math.round((t.done / t.total) * 100) : 0, t.ms, '', '', ''].map(csvCell).join(','));
+    var csv = '\ufeff' + rows.join('\r\n');
+    A.download('labs-compiled-report-' + Date.now() + '.csv', csv, 'text/csv;charset=utf-8');
+    A.toast('संकलित रिपोर्ट डाउनलोड हो गई।');
+  }
+
+  function renderLabReport(id) {
+    masterGate(function () {
+      var A = global.App;
+      var lab = findLab(id);
+      if (!lab) { A.go('#/admin/labs'); return; }
+      var profiles = lab.profiles || [];
+      var s = labStats(profiles);
+      var acts = allActivities();
+
+      var actRows = acts.map(function (act) {
+        var doneBy = 0, lastTs = 0;
+        profiles.forEach(function (p) {
+          var pr = p.progress && p.progress[act.moduleId];
+          if (pr && pr.activities && pr.activities[act.id]) {
+            doneBy++;
+            var ts = pr.activities[act.id];
+            if (typeof ts === 'number' && ts > lastTs) lastTs = ts;
+          }
+        });
+        return '<tr>' +
+          '<td><strong>' + esc(act.title) + '</strong><br><span class="small muted">' + esc(act.moduleTitle) + '</span></td>' +
+          '<td><span class="chip on">' + doneBy + ' पूरी</span></td>' +
+          '<td><span class="chip ' + (profiles.length - doneBy > 0 ? 'off' : 'on') + '">' + (profiles.length - doneBy) + ' बाकी</span></td>' +
+          '<td>' + (lastTs ? esc(A.formatDate(lastTs)) : '—') + '</td>' +
+        '</tr>';
+      }).join('');
+
+      var classCounts = {};
+      profiles.forEach(function (p) {
+        var k = p.className ? String(p.className) : '—';
+        classCounts[k] = (classCounts[k] || 0) + 1;
+      });
+      var classHtml = Object.keys(classCounts).sort(function (a, b) {
+        if (a === '—') return 1; if (b === '—') return -1;
+        return parseInt(a, 10) - parseInt(b, 10);
+      }).map(function (k) {
+        return '<div class="class-chip"><strong>' + (k === '—' ? 'कक्षा दर्ज नहीं' : 'कक्षा ' + k) + '</strong>' +
+          '<span>' + classCounts[k] + ' बच्चे</span></div>';
+      }).join('') || '<p class="muted small">कोई रिकॉर्ड नहीं।</p>';
+
+      var childRows = profiles.map(function (p) {
+        var age = A.calcAge(p.dob);
+        var done = 0;
+        acts.forEach(function (a) {
+          var pr = p.progress && p.progress[a.moduleId];
+          if (pr && pr.activities && pr.activities[a.id]) done++;
+        });
+        return '<tr>' +
+          '<td><strong>' + esc(p.name) + '</strong></td>' +
+          '<td>' + esc(A.classLabel(p.className) || '—') + '</td>' +
+          '<td>' + esc(p.school || '—') + '</td>' +
+          '<td>' + esc(p.dob || '—') + '<br><span class="small muted">' + esc(age ? A.formatAge(age) : '—') + '</span></td>' +
+          '<td>' + done + ' / ' + acts.length + '</td>' +
+          '<td>' + Object.keys(p.milestones || {}).length + '</td>' +
+        '</tr>';
+      }).join('');
+
+      adminShell('लैब रिपोर्ट — ' + lab.name,
+        '<div class="row-actions">' +
+          '<button class="btn btn-ghost" data-go="#/admin/labs">' + IC('back') + ' सभी लैब</button>' +
+          '<button class="btn btn-primary" id="lrCsv">' + IC('download') + ' इस लैब की रिपोर्ट (CSV)</button>' +
+          '<button class="btn btn-outline" id="lrPrint">' + IC('file') + ' प्रिंट / PDF</button>' +
+        '</div>' +
+
+        '<div class="card print-head">' +
+          '<h2>' + esc(lab.name) + '</h2>' +
+          '<p class="muted">लैब रिपोर्ट · आयात: ' + esc(A.formatDate(lab.importedAt)) +
+            (lab.sourceFile ? ' · स्रोत: ' + esc(lab.sourceFile) : '') + '</p>' +
+        '</div>' +
+
+        '<div class="stat-grid">' +
+          '<div class="stat-card"><div class="stat-icon">' + IC('people') + '</div>' +
+            '<div class="stat-num">' + s.children + '</div><div class="stat-label">बच्चे</div></div>' +
+          '<div class="stat-card"><div class="stat-icon">' + IC('check') + '</div>' +
+            '<div class="stat-num">' + s.complete + '</div><div class="stat-label">पूरी प्रोफ़ाइल</div></div>' +
+          '<div class="stat-card"><div class="stat-icon">' + IC('hand') + '</div>' +
+            '<div class="stat-num">' + s.activitiesDone + '/' + s.activitiesTotal + '</div><div class="stat-label">गतिविधियाँ पूरी</div></div>' +
+          '<div class="stat-card"><div class="stat-icon">' + IC('medal') + '</div>' +
+            '<div class="stat-num">' + s.pct + '%</div><div class="stat-label">पूर्णता</div></div>' +
+          '<div class="stat-card"><div class="stat-icon">' + IC('trophy') + '</div>' +
+            '<div class="stat-num">' + s.milestones + '</div><div class="stat-label">माइलस्टोन</div></div>' +
+        '</div>' +
+
+        '<h3 class="section-title">गतिविधि-वार सारांश</h3>' +
+        '<div class="card table-card"><table class="records"><thead><tr>' +
+          '<th>गतिविधि</th><th>पूरी</th><th>बाकी</th><th>अंतिम बार</th>' +
+        '</tr></thead><tbody>' + actRows + '</tbody></table></div>' +
+
+        '<h3 class="section-title">कक्षा-वार बच्चे</h3>' +
+        '<div class="card"><div class="class-grid">' + classHtml + '</div></div>' +
+
+        '<h3 class="section-title">बच्चों के रिकॉर्ड</h3>' +
+        '<div class="card table-card"><table class="records"><thead><tr>' +
+          '<th>नाम</th><th>कक्षा</th><th>स्कूल</th><th>जन्मतिथि / उम्र</th><th>गतिविधियाँ</th><th>माइलस्टोन</th>' +
+        '</tr></thead><tbody>' + childRows + '</tbody></table></div>' +
+        '<p class="small muted">नोट: यह रिपोर्ट अपलोड की गई बैकअप फ़ाइल से बनी है। ' +
+          'मूल लैब कंप्यूटर का डेटा वहीं सुरक्षित है।</p>');
+
+      el('lrCsv').onclick = function () { exportLabCsv(lab); };
+      el('lrPrint').onclick = function () { window.print(); };
+    });
   }
 
   function renderChildren() {
