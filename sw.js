@@ -11,9 +11,8 @@ var ASSETS = [
   './js/admin.js',
   './js/app.js',
   './manifest.webmanifest',
-  './assets/favicon.svg',
-  './assets/logo.svg',
-  './assets/logo-mark.svg'
+  './assets/logo.png',
+  './assets/logo-128.png'
 ];
 
 self.addEventListener('install', function (event) {
